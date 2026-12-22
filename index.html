@@ -85,7 +85,8 @@ canvas{max-width:100%;max-height:70vh;cursor:crosshair}#stage{overflow:auto;max-
 <p>Memakai foto di daftar atas. Putar, balik, crop, sensor, dan watermark dari tab lain ikut diterapkan. Putar dan balik berlaku per foto, urutan halaman mengikuti urutan daftar.</p>
 <label>Kualitas gambar<input id="pq" type="range" min="30" max="95" value="80"></label>
 <label>Target ukuran total PDF (KB, opsional)<input id="ptarget" type="number" min="30" placeholder="contoh 1000 untuk 1 MB"></label>
-<label><input id="pocr" type="checkbox"> Tambah OCR agar teks bisa dicari</label></details>
+<label><input id="pocr" type="checkbox"> Tambah OCR agar teks bisa dicari</label>
+<p id="pest" role="status">Tambahkan foto untuk melihat perkiraan ukuran PDF.</p><button id="tocont" hidden>Lanjutkan di Alat PDF (gabung dengan PDF lain)</button></details>
 <details hidden data-tab="tools" open><summary>Alat PDF: gabung, pisah, atur halaman, kompres</summary>
 <label>Tambahkan PDF atau foto (bisa dicampur)<input id="pdfin" type="file" accept=".pdf,application/pdf,image/*,.heic,.heif,.tif,.tiff" multiple></label>
 <p>Isi kolom halaman untuk memilih atau mengurutkan ulang. Contoh: 2-4 mengambil sebagian, 3,1,2 mengubah urutan, 5- berarti halaman 5 sampai akhir.</p>
@@ -95,7 +96,7 @@ canvas{max-width:100%;max-height:70vh;cursor:crosshair}#stage{overflow:auto;max-
 <label>Cara pisah<select id="smode"><option value="page">Satu file per halaman</option><option value="n">Per beberapa halaman</option></select></label><label>Halaman per file<input id="splitn" type="number" min="1" value="2"></label><button id="psplit">Pisah menjadi ZIP</button>
 <label>Lebar halaman hasil kompres (px)<select id="cw"><option value="1000">1000 (kecil)</option><option value="1240" selected>1240 (sekitar 150 dpi)</option><option value="1600">1600</option><option value="2000">2000 (tajam)</option></select></label>
 <label>Kualitas gambar<input id="cq" type="range" min="30" max="95" value="70"></label><label><input id="cocr" type="checkbox"> Tambah OCR agar teks bisa dicari</label><label>Target ukuran kompres (KB, opsional)<input id="ctarget" type="number" min="30" placeholder="contoh 500"></label><button id="pcomp">Kompres PDF</button>
-<p>Kompres mengubah halaman menjadi gambar, sehingga teks asli tidak bisa dipilih kecuali OCR dicentang. PDF berkata sandi tidak didukung.</p></details><div id="help" role="status">Arahkan kursor atau fokus ke pengaturan untuk melihat kegunaannya di sini.</div>
+<p>Hasil kompres tetap berupa file PDF, tetapi setiap halaman disimpan sebagai gambar JPEG. Teks asli tidak bisa dipilih lagi kecuali OCR dicentang. Cocok untuk scan atau foto, kurang cocok untuk PDF teks murni. PDF dengan kata sandi tidak didukung.</p><p id="cest" role="status"></p></details><div id="help" role="status">Arahkan kursor atau fokus ke pengaturan untuk melihat kegunaannya di sini.</div>
 </section><section>
 <p id="msg" role="status">Belum ada foto. Tambahkan lewat kotak di kiri.</p><button id="cancelbtn" hidden>Batalkan proses</button>
 <div class="box"><label>Tampilan pratinjau<select id="cmp"><option value="after">Sesudah (hasil)</option><option value="before">Sebelum (asli)</option><option value="split">Banding sebelum dan sesudah</option></select></label><label>Posisi garis banding<input id="cpos" type="range" min="0" max="100" value="50"></label><label>Klik atau seret pada pratinjau untuk<select id="tool"><option value="wm">Menaruh watermark / menggeser garis banding</option><option value="box">Menggambar dan menggeser kotak sensor</option><option value="crop">Crop bebas (seret kotak crop)</option><option value="stamp">Menaruh stempel atau tanda tangan</option></select></label><p id="est" role="status"></p></div>
@@ -428,7 +429,7 @@ async function makePdf2(){if(busy||!files.length)return say(busy?'Tunggu proses 
   const max=($('ptarget').value||0)*1024,q0=$('pq').value/100;let b=await enc(q0,1),note='';
   if(max&&b.size>max){let ok=null;for(const sc of[1,.85,.7,.55,.4]){say('Menyesuaikan ke target ukuran…');let lo=.3,best=null,hi=q0;for(let i=0;i<5;i++){const m=(lo+hi)/2,t=await enc(m,sc);if(t.size<=max){best=t;lo=m}else hi=m}if(best){ok=best;note=sc<1?`, resolusi diperkecil ke ${Math.round(sc*100)}%`:'';break}}
    if(ok)b=ok;else note='. Target belum tercapai, kurangi jumlah halaman atau naikkan target'}
-  showThumbs(pages.map(p=>p.c));save(b,'berkaskit.pdf');say(`PDF ${pages.length} halaman, ${kb(b.size)}${max&&b.size<=max?' (sesuai target'+note+')':note}. Pilih cara menyimpan di bawah pratinjau.`)}
+  showThumbs(pages.map(p=>p.c));lastPdf={blob:b,n:pages.length};$('tocont').hidden=false;save(b,'berkaskit.pdf');say(`PDF ${pages.length} halaman, ${kb(b.size)}${max&&b.size<=max?' (sesuai target'+note+')':note}. Pilih cara menyimpan di bawah pratinjau.`)}
  catch(e){say('PDF gagal dibuat. '+(e.message||e))}finally{busy=false}}
 const tp=$('topdf'),pl=$('paper').closest('label');tp.append(pl,$('pdf'));delete pl.dataset.tab;delete $('pdf').dataset.tab;$('spdf').remove();
 $('pdf').textContent='Buat PDF dari foto';$('pdf').className='go';$('pdf').onclick=()=>makePdf2();
@@ -463,5 +464,24 @@ const upCrop=view.onpointerup;view.onpointerup=()=>{const c=files[cur]&&files[cu
 Object.assign(UNIT,{stsize:'% lebar'});Object.assign(TIPS,{stampimg:'Gambar stempel atau tanda tangan. PNG transparan paling rapi.',stsize:'Lebar stempel dibanding lebar halaman.',ctarget:'Kompres otomatis sampai di bawah ukuran ini. Kualitas lalu resolusi diturunkan bertahap.',pdfin:'Tambahkan PDF dan foto sekaligus. Foto menjadi satu halaman PDF dan urutan di daftar menentukan urutan hasil.'});
 for(const id of['stampimg','stsize','ctarget','pdfin'])$(id).closest('label').dataset.tip=TIPS[id];
 $('drawcrop').dataset.tip='Beralih ke tampilan sebelum crop. Seret kotak pada foto; berlaku hanya untuk foto ini.';$('stall').dataset.tip='Menyalin posisi stempel halaman ini ke semua halaman di daftar.';$('cancelbtn').dataset.tip='Menghentikan proses yang sedang berjalan.';
+let estSeq=0,estT,lastPdf=null;
+function schedEst(){clearTimeout(estT);estT=setTimeout(()=>{if(busy)return;if(!$('topdf').hidden)estPdf();if(!document.querySelector('[data-tab="tools"]').hidden)estComp()},700)}
+['input','click','pointerup'].forEach(t=>document.addEventListener(t,schedEst));
+const pdfUI0=pdfUI;pdfUI=function(){pdfUI0();schedEst()};const add0=add;add=function(l){add0(l);schedEst()};
+async function estPdf(){const n=++estSeq;if(!files.length){$('pest').textContent='Tambahkan foto untuk melihat perkiraan ukuran PDF.';return}
+ $('pest').textContent='Menghitung perkiraan…';
+ try{const k=Math.min(6,files.length);let s=0;for(let i=0;i<k;i++){const f=files[i],r=renderT(await decode(f),f),b=canvas(r.width,r.height),x=b.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,b.width,b.height);x.drawImage(r,0,0);s+=(await toBlob(b,'image/jpeg',$('pq').value/100)).size;if(n!=estSeq)return}
+  const tot=s*files.length/k+1500*files.length,max=($('ptarget').value||0)*1024;$('pest').textContent=`Perkiraan ukuran PDF: ${kb(tot)}`+(k<files.length?` (dari ${k} halaman contoh)`:'')+(max?(tot<=max?', sudah di bawah target.':`, di atas target ${kb(max)}. Saat dibuat, kualitas dan resolusi diturunkan otomatis.`):'.')}
+ catch(e){if(n==estSeq)$('pest').textContent='Perkiraan belum tersedia: '+(e.message||e)}}
+async function estComp(){const n=++estSeq;if(!pdfs.length){$('cest').textContent='Tambahkan PDF atau foto untuk melihat perkiraan.';return}
+ let plan;try{plan=getPlan()}catch(e){$('cest').textContent=e.message;return}
+ const orig=sum(),all=pdfs.reduce((t,d)=>t+d.n,0),t0=`Gabung tanpa kompres: sekitar ${kb(orig*plan.length/all)}. `;$('cest').textContent=t0+'Menghitung perkiraan kompres…';
+ try{await load('pdf.min.js','pdfjs-dist@3.11.174/build/pdf.min.js','pdfjsLib');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  const k=Math.min(3,plan.length),docs={};let s=0;for(let i=0;i<k;i++){const it=plan[Math.floor(i*plan.length/k)];docs[it.si]=docs[it.si]||await pdfjsLib.getDocument({data:new Uint8Array(pdfs[it.si].bytes.slice(0))}).promise;
+   const pg=await docs[it.si].getPage(it.pi+1),rot=(pg.rotate+it.rot)%360,v1=pg.getViewport({scale:1,rotation:rot}),vp=pg.getViewport({scale:+$('cw').value/v1.width,rotation:rot}),c=canvas(vp.width,vp.height);await pg.render({canvasContext:c.getContext('2d'),viewport:vp,background:'#fff'}).promise;s+=(await toBlob(c,'image/jpeg',$('cq').value/100)).size;if(n!=estSeq)return}
+  const tot=s*plan.length/k+1500*plan.length,max=($('ctarget').value||0)*1024;$('cest').textContent=t0+`Kompres sekitar ${kb(tot)} (${tot<orig*plan.length/all?'hemat '+Math.round((1-tot/(orig*plan.length/all))*100)+'%':'tidak lebih kecil dari aslinya'}${k<plan.length?', dari '+k+' halaman contoh':''})`+(max?(tot<=max?', di bawah target.':`, di atas target ${kb(max)}; saat dibuat akan diturunkan otomatis.`):'.')}
+ catch(e){if(n==estSeq)$('cest').textContent=t0+'Perkiraan kompres belum tersedia: '+(e.message||e)}}
+$('tocont').onclick=()=>{if(!lastPdf)return;lastPdf.blob.arrayBuffer().then(b=>{pdfs.push({name:'hasil-foto.pdf',bytes:b,n:lastPdf.n,range:'',rot:0});pdfUI();tab('tools');say('PDF hasil foto dimasukkan ke Alat PDF. Tambahkan PDF lain, urutkan, lalu gabung atau kompres.')})};
+$('pest').dataset.tip='Perkiraan dihitung dari beberapa halaman contoh dan bisa meleset sekitar 10-15%.';
 tab('edit');vals();
 </script></body></html>
